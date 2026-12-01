@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+
+class SearchPlanOutput(BaseModel):
+    """Structured output produced by the optional LLM query planner."""
+
+    standalone_query: str = Field(
+        min_length=1,
+        description="A standalone, searchable version of the user's question.",
+    )
+
+
+class ChatTurn(BaseModel):
+    role: str
+    content: str
+
+
+class RetrievedChunk(BaseModel):
+    citation_id: int
+    node_id: str
+    file_name: str
+    page_label: str | None = None
+    snippet: str
+    content: str
+    score: float
+
+
+class Citation(BaseModel):
+    id: int
+    file_name: str
+    page_label: str | None = None
+    snippet: str
+    score: float
+    node_id: str
+
+
+class QAResult(BaseModel):
+    question: str
+    answer: str
+    citations: list[Citation] = Field(default_factory=list)
+    mode: str = "local-extractive"
+    retrieval_mode: str = "disabled"
+    plan_query: str = ""
+    attempts: int = 1
+    elapsed_ms: int = 0
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    session_id: str = Field(default="default", min_length=1, max_length=128)
+    top_k: int | None = Field(default=None, ge=1, le=10)
+
+
+class KnowledgeStatus(BaseModel):
+    ready: bool
+    documents: int
+    chunks: int
+    retrieval_mode: str
+    llm_mode: str
+    embedding_model: str | None = None
+    files: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class IngestionResult(KnowledgeStatus):
+    ingested_files: list[str] = Field(default_factory=list)

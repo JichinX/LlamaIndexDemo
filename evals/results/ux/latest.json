@@ -1,0 +1,118 @@
+{
+  "metadata": {
+    "model": "deepseek-flash",
+    "browser": "Google Chrome via Playwright",
+    "documents": [
+      "security-policy.md",
+      "product-atlas.md",
+      "workflow-guide.md",
+      "ux-upload.md"
+    ],
+    "viewport_desktop": "1440x1000",
+    "viewport_mobile": "390x844",
+    "evaluation_type": "automated user journey + heuristic UX review"
+  },
+  "overall_score": 100.0,
+  "passed": true,
+  "passed_tasks": 6,
+  "total_tasks": 6,
+  "average_answer_ms": 1802,
+  "dimensions": {
+    "task_completion": 100.0,
+    "efficiency": 100.0,
+    "trust_transparency": 100.0,
+    "feedback_control": 100.0,
+    "error_recovery": 100.0,
+    "accessibility_responsive": 100.0
+  },
+  "weights": {
+    "task_completion": 0.3,
+    "efficiency": 0.15,
+    "trust_transparency": 0.2,
+    "feedback_control": 0.15,
+    "error_recovery": 0.1,
+    "accessibility_responsive": 0.1
+  },
+  "tasks": [
+    {
+      "id": "ask_with_citations",
+      "title": "提问并核验引用",
+      "passed": true,
+      "duration_ms": 2045,
+      "observation": "答案含事件说明，展示 1 条可展开引用",
+      "error": null
+    },
+    {
+      "id": "honest_abstention",
+      "title": "越界问题应诚实拒答",
+      "passed": true,
+      "duration_ms": 68,
+      "observation": "Agent 明确说明证据不足，没有编造答案",
+      "error": null
+    },
+    {
+      "id": "upload_then_query",
+      "title": "上传文档后立即提问",
+      "passed": true,
+      "duration_ms": 1516,
+      "observation": "上传后无需刷新，文档计数和问答结果同步更新",
+      "error": null
+    },
+    {
+      "id": "feedback_and_reset",
+      "title": "提交反馈并开始新对话",
+      "passed": true,
+      "duration_ms": 68,
+      "observation": "反馈可记录，新对话清空上下文但保留知识库",
+      "error": null
+    },
+    {
+      "id": "network_retry",
+      "title": "网络失败后的恢复",
+      "passed": true,
+      "duration_ms": 1847,
+      "observation": "模拟断网时显示错误与重试；恢复后点击重试成功",
+      "error": null
+    },
+    {
+      "id": "mobile_ask",
+      "title": "手机端完成一次文档问答",
+      "passed": true,
+      "duration_ms": 1799,
+      "observation": "移动端保留上传入口，问答与引用无横向溢出",
+      "error": null
+    }
+  ],
+  "facts": {
+    "model_status_visible": true,
+    "streaming_feedback_visible": true,
+    "keyboard_send_succeeded": true,
+    "citation_visible": true,
+    "source_name_visible": true,
+    "latency_visible": true,
+    "citation_detail_visible": true,
+    "abstention_explicit": true,
+    "new_session_cleared": true,
+    "feedback_recorded": true,
+    "network_error_visible": true,
+    "intentional_network_console_errors": 1,
+    "retry_succeeded": true,
+    "no_horizontal_overflow": true,
+    "mobile_upload_visible": true,
+    "mobile_composer_visible": true
+  },
+  "accessibility": {
+    "lang": "zh-CN",
+    "h1Count": 1,
+    "missingButtonNames": [],
+    "missingInputLabels": [],
+    "hasLiveRegions": 4
+  },
+  "console_errors": [],
+  "artifacts": {
+    "desktop_home": "desktop-home.png",
+    "desktop_answer": "desktop-answer.png",
+    "mobile_home": "mobile-home.png",
+    "mobile_answer": "mobile-answer.png"
+  }
+}

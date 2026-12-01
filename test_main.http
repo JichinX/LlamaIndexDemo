@@ -1,0 +1,35 @@
+### Health and index status
+GET http://127.0.0.1:8000/health
+Accept: application/json
+
+### Ask a grounded question
+POST http://127.0.0.1:8000/chat
+Content-Type: application/json
+
+{
+  "question": "Workflows 如何编排 step？",
+  "session_id": "http-client",
+  "top_k": 4
+}
+
+### Observe Workflow events as SSE
+POST http://127.0.0.1:8000/chat/stream
+Content-Type: application/json
+Accept: text/event-stream
+
+{
+  "question": "检索不到证据时会发生什么？",
+  "session_id": "http-client",
+  "top_k": 4
+}
+
+### Upload and rebuild the index
+POST http://127.0.0.1:8000/documents
+Content-Type: multipart/form-data; boundary=WebAppBoundary
+
+--WebAppBoundary
+Content-Disposition: form-data; name="files"; filename="guide.md"
+Content-Type: text/markdown
+
+在这里填写要上传的 Markdown 文档内容。
+--WebAppBoundary--

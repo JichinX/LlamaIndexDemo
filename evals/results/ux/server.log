@@ -1,0 +1,31 @@
+INFO:     Started server process [38147]
+INFO:     Waiting for application startup.
+2026-12-01 00:44:46,723 - DEBUG - Building index from IDs objects
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:60987 (Press CTRL+C to quit)
+INFO:     127.0.0.1:61000 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61033 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61033 - "GET /static/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61034 - "GET /static/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61034 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-01 00:44:48,528 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-01 00:44:50,734 - DEBUG - Building index from IDs objects
+INFO:     127.0.0.1:61034 - "POST /documents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-01 00:44:50,870 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-01 00:44:52,502 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:61068 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61068 - "GET /static/styles.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61069 - "GET /static/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61069 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61069 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-01 00:44:54,717 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [38147]
+/Users/jichinx/.local/share/uv/python/cpython-3.14-macos-aarch64-none/lib/python3.14/multiprocessing/resource_tracker.py:297: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown: {'/mp-tzovliai'}
+  warnings.warn(
