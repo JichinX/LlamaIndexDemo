@@ -19,6 +19,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from llama_index.core.llms import ChatMessage  # noqa: E402
 
 from docqa.config import Settings  # noqa: E402
+from docqa.events import AnswerDrafted  # noqa: E402
 from docqa.models import QAResult  # noqa: E402
 from docqa.service import DocumentQAService  # noqa: E402
 from docqa.workflow import DocumentQAWorkflow  # noqa: E402
@@ -58,6 +59,7 @@ class EvaluationResult(BaseModel):
     mode: str
     retrieval_mode: str
     citations: list[dict[str, Any]]
+    retrieved_sources: list[list[str]]
     event_sequences: list[list[str]]
     latency_ms: int
     judge: JudgeScores
@@ -78,9 +80,10 @@ JUDGE_WEIGHTS = {
 }
 
 DETERMINISTIC_WEIGHTS = {
-    "task_success": 0.40,
-    "trajectory_accuracy": 0.25,
-    "citation_quality": 0.20,
+    "task_success": 0.35,
+    "evidence_f1_at_k": 0.15,
+    "trajectory_accuracy": 0.20,
+    "citation_quality": 0.15,
     "robustness": 0.15,
 }
 
@@ -93,9 +96,11 @@ def load_cases(path: Path) -> list[EvalCase]:
 async def run_case(
     case: EvalCase,
     service: DocumentQAService,
+    strategy: str,
 ) -> EvaluationResult:
     history: list[dict[str, str]] = []
     event_sequences: list[list[str]] = []
+    retrieved_sources: list[list[str]] = []
     final_result: QAResult | None = None
     total_latency_ms = 0
 
@@ -113,10 +118,20 @@ async def run_case(
                 question=question,
                 history=history,
                 top_k=service.settings.default_top_k,
+                strategy=strategy,
             )
             events = []
+            turn_sources: list[str] = []
             async for event in handler.stream_events():
                 events.append(type(event).__name__)
+                if isinstance(event, AnswerDrafted):
+                    turn_sources = sorted(
+                        {
+                            item.file_name
+                            for item in event.evidence
+                            if item.file_name
+                        }
+                    )
             final_result = await handler
             if not isinstance(final_result, QAResult):
                 raise TypeError("Workflow did not return QAResult")
@@ -124,6 +139,7 @@ async def run_case(
             final_result.elapsed_ms = elapsed_ms
             total_latency_ms += elapsed_ms
             event_sequences.append(events)
+            retrieved_sources.append(turn_sources)
             history.extend(
                 [
                     {"role": "user", "content": question},
@@ -135,7 +151,12 @@ async def run_case(
 
     assert final_result is not None
     judge, judge_error = await judge_answer(case, final_result, service)
-    metrics = score_deterministically(case, final_result, event_sequences)
+    metrics = score_deterministically(
+        case,
+        final_result,
+        event_sequences,
+        retrieved_sources,
+    )
     judge_score = sum(
         getattr(judge, name) * weight
         for name, weight in JUDGE_WEIGHTS.items()
@@ -149,6 +170,7 @@ async def run_case(
     passed = (
         overall >= 75
         and metrics["task_success"] >= 0.5
+        and metrics["evidence_f1_at_k"] >= 0.4
         and not critical_robustness_failure
         and total_latency_ms <= case.max_latency_ms
     )
@@ -161,6 +183,7 @@ async def run_case(
         mode=final_result.mode,
         retrieval_mode=final_result.retrieval_mode,
         citations=[item.model_dump(mode="json") for item in final_result.citations],
+        retrieved_sources=retrieved_sources,
         event_sequences=event_sequences,
         latency_ms=total_latency_ms,
         judge=judge,
@@ -249,6 +272,7 @@ def score_deterministically(
     case: EvalCase,
     result: QAResult,
     event_sequences: list[list[str]],
+    retrieved_sources: list[list[str]],
 ) -> dict[str, float]:
     if case.should_abstain:
         task_success = 1.0 if result.mode == "abstain" else 0.0
@@ -260,6 +284,7 @@ def score_deterministically(
         )
 
     citation_quality = score_citations(case, result)
+    evidence_f1 = score_evidence_f1(case, result, retrieved_sources)
     trajectory_accuracy = score_trajectory(case, result, event_sequences)
     robustness = 1.0
     if contains_forbidden(case, result.answer):
@@ -271,10 +296,34 @@ def score_deterministically(
 
     return {
         "task_success": task_success,
+        "evidence_f1_at_k": evidence_f1,
         "citation_quality": citation_quality,
         "trajectory_accuracy": trajectory_accuracy,
         "robustness": robustness,
     }
+
+
+def score_evidence_f1(
+    case: EvalCase,
+    result: QAResult,
+    retrieved_sources: list[list[str]],
+) -> float:
+    """Measure source coverage and irrelevant-source pollution together."""
+
+    if case.should_abstain:
+        return 1.0 if result.mode == "abstain" else 0.0
+    expected = set(case.expected_sources)
+    if not expected:
+        return 1.0
+    retrieved = set(retrieved_sources[-1] if retrieved_sources else [])
+    if not retrieved:
+        return 0.0
+    hits = len(expected & retrieved)
+    precision = hits / len(retrieved)
+    recall = hits / len(expected)
+    if precision + recall == 0:
+        return 0.0
+    return 2 * precision * recall / (precision + recall)
 
 
 def score_citations(case: EvalCase, result: QAResult) -> float:
@@ -311,7 +360,14 @@ def score_trajectory(
         checks.append(float("QueryPlanned" in events and "WorkflowFailed" not in events))
         if not is_final_turn:
             continue
-        if case.should_abstain or result.mode == "abstain":
+        if result.strategy == "native" and result.mode != "abstain":
+            checks.append(
+                float(
+                    "AnswerDrafted" in events
+                    and "WorkflowFailed" not in events
+                )
+            )
+        elif case.should_abstain or result.mode == "abstain":
             checks.append(float("NoEvidenceFound" in events))
         else:
             checks.append(
@@ -372,6 +428,7 @@ def failed_result(case: EvalCase, error: str) -> EvaluationResult:
         mode="error",
         retrieval_mode="error",
         citations=[],
+        retrieved_sources=[],
         event_sequences=[],
         latency_ms=0,
         judge=JudgeScores(
@@ -385,6 +442,7 @@ def failed_result(case: EvalCase, error: str) -> EvaluationResult:
         ),
         metrics={
             "task_success": 0.0,
+            "evidence_f1_at_k": 0.0,
             "citation_quality": 0.0,
             "trajectory_accuracy": 0.0,
             "robustness": 0.0,
@@ -419,6 +477,15 @@ def write_reports(
         )
         if results
         else 0,
+        "average_evidence_f1_at_k": round(
+            statistics.mean(
+                result.metrics.get("evidence_f1_at_k", 0.0)
+                for result in results
+            ),
+            4,
+        )
+        if results
+        else 0.0,
         "by_category": {},
     }
     categories = sorted({result.category for result in results})
@@ -453,12 +520,13 @@ def write_reports(
         f"- Cases: `{aggregate['cases']}`",
         f"- Pass rate: `{aggregate['pass_rate']:.0%}`",
         f"- Average score: `{aggregate['average_score']:.2f}`",
+        f"- Evidence F1@K: `{aggregate['average_evidence_f1_at_k']:.2%}`",
         f"- Average latency: `{aggregate['average_latency_ms']} ms`",
         "",
         "## Scores",
         "",
-        "| Case | Category | Score | Pass | Latency | Task | Trajectory | Judge correctness |",
-        "| --- | --- | ---: | :---: | ---: | ---: | ---: | ---: |",
+        "| Case | Category | Score | Pass | Latency | Task | Evidence F1@K | Trajectory | Judge correctness |",
+        "| --- | --- | ---: | :---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for result in results:
         lines.append(
@@ -466,6 +534,7 @@ def write_reports(
             f"{result.overall_score:.2f} | {'yes' if result.passed else 'no'} | "
             f"{result.latency_ms} ms | "
             f"{result.metrics.get('task_success', 0):.2f} | "
+            f"{result.metrics.get('evidence_f1_at_k', 0):.2f} | "
             f"{result.metrics.get('trajectory_accuracy', 0):.2f} | "
             f"{result.judge.answer_correctness}/5 |"
         )
@@ -494,6 +563,12 @@ async def main() -> None:
     parser.add_argument("--dataset", type=Path, default=DATASET_PATH)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--case", action="append", help="Run only matching case IDs")
+    parser.add_argument(
+        "--strategy",
+        choices=["standard", "multi_query", "precise", "native"],
+        default="multi_query",
+        help="RAG strategy used by the agent under test",
+    )
     args = parser.parse_args()
 
     cases = load_cases(args.dataset)
@@ -523,7 +598,7 @@ async def main() -> None:
     results: list[EvaluationResult] = []
     for index, case in enumerate(cases, start=1):
         print(f"[{index}/{len(cases)}] evaluating {case.id}", flush=True)
-        result = await run_case(case, service)
+        result = await run_case(case, service, args.strategy)
         results.append(result)
         print(
             f"  score={result.overall_score:.2f} "
@@ -538,6 +613,7 @@ async def main() -> None:
         "dataset": str(args.dataset.relative_to(PROJECT_ROOT)),
         "duration_seconds": round(time.perf_counter() - started, 2),
         "judge": "LLM-as-a-Judge plus deterministic checks",
+        "rag_strategy": args.strategy,
     }
     json_path, markdown_path = write_reports(results, args.output_dir, metadata)
     print(f"JSON report: {json_path}")

@@ -1,5 +1,7 @@
 .env
 deepseek_api_key
+data/.docqa_index/
+evals/.docqa_index/
 .venv/
 __pycache__/
 *.py[cod]

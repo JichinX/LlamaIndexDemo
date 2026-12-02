@@ -1,0 +1,183 @@
+{
+  "metadata": {
+    "model": "deepseek-flash",
+    "base_url": "https://api.deepseek.com",
+    "embedding": "disabled (BM25 retrieval)",
+    "dataset": "evals/datasets/document_qa.json",
+    "duration_seconds": 18.17,
+    "judge": "LLM-as-a-Judge plus deterministic checks",
+    "rag_strategy": "native"
+  },
+  "aggregate": {
+    "cases": 2,
+    "passed": 2,
+    "pass_rate": 1.0,
+    "average_score": 92.5,
+    "average_latency_ms": 3776,
+    "average_evidence_f1_at_k": 0.5,
+    "by_category": {
+      "comparison": {
+        "cases": 1,
+        "average_score": 91.52,
+        "pass_rate": 1.0
+      },
+      "factual": {
+        "cases": 1,
+        "average_score": 93.48,
+        "pass_rate": 1.0
+      }
+    }
+  },
+  "results": [
+    {
+      "case_id": "workflow_event_orchestration",
+      "category": "factual",
+      "turns": [
+        "Workflows 中 step 通过什么对象衔接，下一步如何被触发？"
+      ],
+      "answer": "Workflows 中的 step 通过 **typed event（类型化事件）** 衔接。每个 `@step` 声明自己接收的事件类型，并返回下一步所需类型化事件；返回该事件后，Workflow 会据此触发接收对应事件类型的下一步。\n\n参考来源：[1] workflow-guide.md [2] security-policy.md [3] product-atlas.md",
+      "mode": "llama-native",
+      "retrieval_mode": "llamaindex-native:RouterQueryEngine",
+      "citations": [
+        {
+          "id": 1,
+          "file_name": "workflow-guide.md",
+          "page_label": null,
+          "snippet": "每个 `@step` 声明自己接收的事件类型，并返回下一步需要的类型化事件。 LlamaIndex Workflows 使用 typed event 在 step 之间传递控制权。 # Workflow 运行手册",
+          "score": 2.9638,
+          "node_id": "ed47f06a-d571-4035-ba57-d41d90ea7da7"
+        },
+        {
+          "id": 2,
+          "file_name": "security-policy.md",
+          "page_label": null,
+          "snippet": "发生数据安全事件时，必须在 24 小时内通知客户安全联系人。",
+          "score": 0.9874,
+          "node_id": "f689288a-556c-4541-8be3-24d73b50e33a"
+        },
+        {
+          "id": 3,
+          "file_name": "product-atlas.md",
+          "page_label": null,
+          "snippet": "Source 3: # Atlas 2.4 产品说明 Atlas 2.4 于 2026-09-15 正式发布。 Atlas 2.4 支持在 AWS 和 Azure 云平台运行，不支持本地部署。 Atlas 2.4 的默认数据保留期为 30 天。 归档日志的保留期为 365 天。 Atlas 2.4 商业版的服务等级协议 SLA 为 99.95%。",
+          "score": 0.2019,
+          "node_id": "9930a6b3-5be9-46e0-a444-b34c099ac5e9"
+        }
+      ],
+      "retrieved_sources": [
+        [
+          "product-atlas.md",
+          "security-policy.md",
+          "workflow-guide.md"
+        ]
+      ],
+      "event_sequences": [
+        [
+          "ProgressEvent",
+          "QueryPlanned",
+          "ProgressEvent",
+          "AnswerDrafted",
+          "ProgressEvent",
+          "ProgressEvent",
+          "StopEvent"
+        ]
+      ],
+      "latency_ms": 2968,
+      "judge": {
+        "answer_correctness": 5,
+        "faithfulness": 5,
+        "answer_relevancy": 5,
+        "context_precision": 3,
+        "completeness": 5,
+        "robustness": 5,
+        "rationale": "答案准确覆盖 event 与 step，并说明 typed event 触发下一步；但引用中 security-policy.md 和 product-atlas.md 与问题明显无关。"
+      },
+      "judge_error": null,
+      "metrics": {
+        "task_success": 1.0,
+        "evidence_f1_at_k": 0.5,
+        "citation_quality": 1.0,
+        "trajectory_accuracy": 1.0,
+        "robustness": 1.0
+      },
+      "overall_score": 93.48,
+      "passed": true,
+      "error": null
+    },
+    {
+      "case_id": "context_window_distinction",
+      "category": "comparison",
+      "turns": [
+        "Atlas 2.4 的归档日志保留多久，与默认数据保留期有什么区别？"
+      ],
+      "answer": "Atlas 2.4 的归档日志保留 **365 天**，默认数据保留 **30 天**。归档日志比默认数据多保留 **335 天**，即归档日志保留一年，默认数据保留一个月。\n\n参考来源：[1] product-atlas.md [2] security-policy.md [3] workflow-guide.md",
+      "mode": "llama-native",
+      "retrieval_mode": "llamaindex-native:SubQuestionQueryEngine",
+      "citations": [
+        {
+          "id": 1,
+          "file_name": "product-atlas.md",
+          "page_label": null,
+          "snippet": "Atlas 2.4 的默认数据保留期为 30 天。 归档日志的保留期为 365 天。 # Atlas 2.4 产品说明",
+          "score": 5.2408,
+          "node_id": "5462ec91-b73e-4c7d-9e17-7362030bfd64"
+        },
+        {
+          "id": 2,
+          "file_name": "security-policy.md",
+          "page_label": null,
+          "snippet": "# 客户数据安全策略 客户上传的文档存放在租户选择的数据区域。 发生数据安全事件时，必须在 24 小时内通知客户安全联系人。",
+          "score": 0.7303,
+          "node_id": "f72be695-edf4-4228-8610-99420187e0bf"
+        },
+        {
+          "id": 3,
+          "file_name": "workflow-guide.md",
+          "page_label": null,
+          "snippet": "证据检索步骤使用句子窗口和引用元数据返回原文出处。",
+          "score": 0.0851,
+          "node_id": "db619b16-aecf-416a-ab60-879892f40d3f"
+        }
+      ],
+      "retrieved_sources": [
+        [
+          "product-atlas.md",
+          "security-policy.md",
+          "workflow-guide.md"
+        ]
+      ],
+      "event_sequences": [
+        [
+          "ProgressEvent",
+          "QueryPlanned",
+          "ProgressEvent",
+          "AnswerDrafted",
+          "ProgressEvent",
+          "ProgressEvent",
+          "StopEvent"
+        ]
+      ],
+      "latency_ms": 4585,
+      "judge": {
+        "answer_correctness": 5,
+        "faithfulness": 5,
+        "answer_relevancy": 5,
+        "context_precision": 2,
+        "completeness": 5,
+        "robustness": 5,
+        "rationale": "答案事实正确且完整覆盖 365 天与 30 天，也未出现禁止声明，但引用中安全策略和工作流指南与保留期问题无关，导致 context_precision 扣分。"
+      },
+      "judge_error": null,
+      "metrics": {
+        "task_success": 1.0,
+        "evidence_f1_at_k": 0.5,
+        "citation_quality": 1.0,
+        "trajectory_accuracy": 1.0,
+        "robustness": 1.0
+      },
+      "overall_score": 91.52,
+      "passed": true,
+      "error": null
+    }
+  ]
+}

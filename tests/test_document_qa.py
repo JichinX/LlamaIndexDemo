@@ -3,9 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from llama_index.core.schema import TextNode
 
 from docqa.config import Settings
 from docqa.events import AnswerDrafted, ProgressEvent, QueryPlanned, RetrievedEvidence
+from docqa.knowledge import DocumentKnowledgeBase
+from docqa.llama_features import is_complex_question
 from docqa.models import RetrievedChunk
 from docqa.service import DocumentQAService
 from docqa.workflow import DocumentQAWorkflow
@@ -44,7 +47,9 @@ async def test_workflow_answers_with_citation(tmp_path: Path) -> None:
     assert result.mode == "local-extractive"
     assert result.citations
     assert "[" in result.answer
-    assert result.retrieval_mode == "bm25"
+    assert result.strategy == "multi_query"
+    assert len(result.retrieval_queries) >= 2
+    assert result.retrieval_mode == "bm25+multi-query-rrf"
 
 
 @pytest.mark.asyncio
@@ -113,6 +118,23 @@ async def test_upload_rebuilds_index(tmp_path: Path) -> None:
     assert result.ready
     assert result.documents == 1
     assert result.ingested_files == ["new-guide.txt"]
+    assert "IngestionPipeline + Docstore + Cache" in result.features
+    storage_dir = tmp_path / ".docqa_index"
+    assert (storage_dir / "docstore.json").exists()
+    assert (storage_dir / "ingestion_cache.json").exists()
+
+
+@pytest.mark.asyncio
+async def test_persisted_ingestion_keeps_sentence_nodes(tmp_path: Path) -> None:
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "guide.md").write_text(SAMPLE_TEXT, encoding="utf-8")
+    service = DocumentQAService(make_settings(docs_dir))
+    first = await service.initialize()
+    second = await service.initialize()
+
+    assert first.chunks > first.documents
+    assert second.chunks == first.chunks
 
 
 def test_deepseek_model_uses_openai_compatible_adapter(tmp_path: Path) -> None:
@@ -153,3 +175,69 @@ def test_citation_excerpt_selects_supporting_window_facts() -> None:
     assert "2026-09-15" in excerpt
     assert "30 天" in excerpt
     assert "99.95%" in excerpt
+
+
+@pytest.mark.asyncio
+async def test_rag_strategies_change_retrieval_path(tmp_path: Path) -> None:
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "guide.md").write_text(SAMPLE_TEXT, encoding="utf-8")
+    service = DocumentQAService(make_settings(docs_dir))
+    await service.initialize()
+
+    standard = await service.ask(
+        "Workflows 如何编排 step？",
+        "standard",
+        strategy="standard",
+    )
+    precise = await service.ask(
+        "Workflows 如何编排 step？",
+        "precise",
+        strategy="precise",
+    )
+
+    assert standard.retrieval_mode == "bm25"
+    assert standard.retrieval_queries == ["Workflows 如何编排 step？"]
+    assert precise.strategy == "precise"
+    assert "context-compression" in precise.retrieval_mode
+
+
+@pytest.mark.asyncio
+async def test_native_strategy_falls_back_without_llm(tmp_path: Path) -> None:
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "guide.md").write_text(SAMPLE_TEXT, encoding="utf-8")
+    service = DocumentQAService(make_settings(docs_dir))
+    await service.initialize()
+
+    result = await service.ask(
+        "Workflows 如何编排 step？",
+        "native-fallback",
+        strategy="native",
+    )
+
+    assert result.strategy == "native"
+    assert result.mode == "local-extractive"
+    assert "multi-query-rrf" in result.retrieval_mode
+
+
+def test_native_query_engine_complexity_routing() -> None:
+    assert is_complex_question("Workflows 和 BM25 分别有什么作用？")
+    assert not is_complex_question("Workflows 如何编排 step？")
+
+
+def test_precise_strategy_compresses_long_context() -> None:
+    context = (
+        "一，背景说明。" * 120
+        + "Workflows 使用 typed event 把控制权交给下一步。"
+        + "二，补充说明。" * 120
+    )
+    node = TextNode(text=context)
+
+    compressed = DocumentKnowledgeBase._compress_node(
+        node,
+        {"workflows", "typed", "event", "控制权", "下一步"},
+    )
+
+    assert len(compressed.text) < len(context)
+    assert "typed event" in compressed.text

@@ -52,6 +52,13 @@ class Settings:
     """Runtime configuration loaded from environment variables."""
 
     docs_dir: Path = field(default_factory=lambda: PROJECT_ROOT / "data" / "docs")
+    storage_dir: Path | None = field(
+        default_factory=lambda: (
+            Path(value)
+            if (value := os.getenv("LLAMA_INDEX_STORAGE_DIR"))
+            else None
+        )
+    )
     api_key: str | None = field(default_factory=_load_api_key)
     base_url: str | None = field(default_factory=lambda: os.getenv("OPENAI_BASE_URL"))
     llm_model: str = field(

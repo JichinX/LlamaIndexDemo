@@ -12,6 +12,7 @@ from llama_index.core.workflow import StopEvent
 from docqa.config import Settings
 from docqa.knowledge import DocumentKnowledgeBase
 from docqa.models import (
+    DocumentPreview,
     IngestionResult,
     KnowledgeStatus,
     QAResult,
@@ -73,6 +74,10 @@ class DocumentQAService:
             settings.docs_dir,
             embed_model=embed_model,
             llm=self.llm,
+            storage_dir=(
+                settings.storage_dir
+                or settings.docs_dir.parent / ".docqa_index"
+            ),
             window_size=settings.window_size,
             candidate_top_k=settings.candidate_top_k,
             similarity_cutoff=settings.similarity_cutoff,
@@ -100,8 +105,31 @@ class DocumentQAService:
                 else None
             ),
             files=self.knowledge.document_names,
+            features=self._feature_names(),
+            pipeline_stats=self.knowledge.runtime.pipeline_stats,
             warnings=runtime.warnings,
         )
+
+    def _feature_names(self) -> list[str]:
+        features = [
+            "SimpleDirectoryReader",
+            "IngestionPipeline + Docstore + Cache",
+            "SentenceWindowNodeParser",
+            "BM25Retriever",
+            "Workflow typed events",
+        ]
+        if self.knowledge.runtime.vector_index is not None:
+            features.append("VectorStoreIndex + QueryFusionRetriever")
+        if self.llm is not None:
+            features.extend(
+                [
+                    "RouterQueryEngine",
+                    "SubQuestionQueryEngine",
+                    "CitationQueryEngine",
+                    "TreeSummarize",
+                ]
+            )
+        return features
 
     async def ingest(
         self, files: Iterable[tuple[str, bytes]]
@@ -117,16 +145,31 @@ class DocumentQAService:
         await self.knowledge.rebuild()
         return self.status()
 
+    async def preview_document(self, file_name: str) -> DocumentPreview:
+        preview = await asyncio.to_thread(
+            self.knowledge.preview_document,
+            file_name,
+        )
+        return DocumentPreview.model_validate(preview)
+
     async def ask(
-        self, question: str, session_id: str, top_k: int | None = None
+        self,
+        question: str,
+        session_id: str,
+        top_k: int | None = None,
+        strategy: str = "multi_query",
     ) -> QAResult:
         history = await self._get_history(session_id)
-        result = await self._run(question, history, top_k)
+        result = await self._run(question, history, top_k, strategy)
         await self._append_turn(session_id, question, result.answer)
         return result
 
     async def stream_sse(
-        self, question: str, session_id: str, top_k: int | None = None
+        self,
+        question: str,
+        session_id: str,
+        top_k: int | None = None,
+        strategy: str = "multi_query",
     ) -> AsyncIterator[str]:
         history = await self._get_history(session_id)
         workflow = self._new_workflow()
@@ -134,6 +177,7 @@ class DocumentQAService:
             question=question,
             history=history,
             top_k=top_k or self.settings.default_top_k,
+            strategy=strategy,
         )
         final_result: QAResult | None = None
         started = time.perf_counter()
@@ -187,6 +231,7 @@ class DocumentQAService:
         question: str,
         history: list[dict[str, str]],
         top_k: int | None,
+        strategy: str,
     ) -> QAResult:
         started = time.perf_counter()
         workflow = self._new_workflow()
@@ -194,6 +239,7 @@ class DocumentQAService:
             question=question,
             history=history,
             top_k=top_k or self.settings.default_top_k,
+            strategy=strategy,
         )
         if not isinstance(result, QAResult):
             raise TypeError("Workflow 返回了非预期结果。")

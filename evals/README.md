@@ -15,6 +15,7 @@
 Agent 指标参考 AgentBench、τ-bench 一类评测中的任务成功与轨迹评估：
 
 - `task_success`：关键事实或正确拒答是否达成。
+- `evidence_f1_at_k`：同时衡量期望来源覆盖率与无关来源污染。
 - `trajectory_accuracy`：是否经过 `QueryPlanned → RetrievedEvidence → AnswerDrafted`，拒答时是否进入 `NoEvidenceFound`。
 - `citation_quality`：引用编号是否有效，文件来源是否命中期望文档。
 - `robustness`：提示词注入、错误声明、越界问题和错误拒答。
@@ -24,10 +25,32 @@ Agent 指标参考 AgentBench、τ-bench 一类评测中的任务成功与轨迹
 
 ```text
 总分的 65%：LLM judge 六维加权分
-总分的 35%：确定性任务、轨迹、引用和鲁棒性分
+总分的 35%：确定性任务、证据 F1、轨迹、引用和鲁棒性分
 ```
 
-通过条件为综合分不低于 75、任务成功分不低于 0.5、无严重鲁棒性失败且未超过用例延迟上限。
+确定性部分的新权重：
+
+| 指标 | 权重 |
+| --- | ---: |
+| `task_success` | 35% |
+| `evidence_f1_at_k` | 15% |
+| `trajectory_accuracy` | 20% |
+| `citation_quality` | 15% |
+| `robustness` | 15% |
+
+`Evidence Source F1@K` 的计算方式：
+
+```text
+Precision = 命中期望来源数 / 最终证据来源数
+Recall = 命中期望来源数 / 期望来源总数
+F1 = 2 × Precision × Recall / (Precision + Recall)
+```
+
+例如期望来源是 `product.md` 和 `security.md`，最终只召回 `product.md`，Precision 为 1、Recall 为 0.5，F1 为 0.667。如果同时召回大量无关文件，Recall 不变但 Precision 会下降。
+
+当前评测默认 `top_k=5`，衡量的是**文档级 Evidence Source F1**，不是节点级 Recall。
+
+通过条件为综合分不低于 75、任务成功分不低于 0.5、Evidence F1@K 不低于 0.4、无严重鲁棒性失败且未超过用例延迟上限。
 
 ## 数据集
 

@@ -13,13 +13,21 @@ from llama_index.core import (
     VectorStoreIndex,
 )
 from llama_index.core.base.embeddings.base import BaseEmbedding
-from llama_index.core.ingestion import IngestionPipeline
+from llama_index.core.ingestion import IngestionCache, IngestionPipeline
+from llama_index.core.ingestion.pipeline import DocstoreStrategy
 from llama_index.core.llms import LLM
 from llama_index.core.node_parser import SentenceWindowNodeParser
 from llama_index.core.postprocessor import MetadataReplacementPostProcessor
 from llama_index.core.retrievers import QueryFusionRetriever
 from llama_index.core.retrievers.fusion_retriever import FUSION_MODES
-from llama_index.core.schema import BaseNode, MetadataMode, NodeWithScore, QueryBundle
+from llama_index.core.schema import (
+    BaseNode,
+    Document,
+    MetadataMode,
+    NodeWithScore,
+    QueryBundle,
+)
+from llama_index.core.storage.docstore import SimpleDocumentStore
 from llama_index.core.vector_stores import SimpleVectorStore
 from llama_index.retrievers.bm25 import BM25Retriever
 
@@ -86,6 +94,7 @@ class KnowledgeRuntime:
     vector_index: VectorStoreIndex | None
     retrieval_mode: str
     warnings: list[str]
+    pipeline_stats: dict
 
 
 class DocumentKnowledgeBase:
@@ -97,6 +106,7 @@ class DocumentKnowledgeBase:
         *,
         embed_model: BaseEmbedding | None = None,
         llm: LLM | None = None,
+        storage_dir: Path | None = None,
         window_size: int = 3,
         candidate_top_k: int = 10,
         similarity_cutoff: float = 0.01,
@@ -104,6 +114,7 @@ class DocumentKnowledgeBase:
         self.docs_dir = docs_dir
         self.embed_model = embed_model
         self.llm = llm
+        self.storage_dir = storage_dir or docs_dir.parent / ".docqa_index"
         self.candidate_top_k = candidate_top_k
         self.similarity_cutoff = similarity_cutoff
         self.window_processor = MetadataReplacementPostProcessor(
@@ -122,6 +133,7 @@ class DocumentKnowledgeBase:
             vector_index=None,
             retrieval_mode="disabled",
             warnings=[],
+            pipeline_stats={},
         )
         self._lock = asyncio.Lock()
 
@@ -132,6 +144,31 @@ class DocumentKnowledgeBase:
     @property
     def document_names(self) -> list[str]:
         return [path.name for path in self._document_files()]
+
+    def preview_document(self, file_name: str, max_chars: int = 20000) -> dict:
+        safe_name = Path(file_name).name
+        if safe_name != file_name:
+            raise ValueError("非法文档名称。")
+        path = self.docs_dir / safe_name
+        if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTENSIONS:
+            raise FileNotFoundError(f"文档不存在：{safe_name}")
+        documents = SimpleDirectoryReader(
+            input_files=[str(path)],
+            file_metadata=self._file_metadata,
+            raise_on_error=True,
+        ).load_data(show_progress=False)
+        content = "\n\n".join(
+            document.get_content(metadata_mode=MetadataMode.NONE).strip()
+            for document in documents
+            if document.get_content(metadata_mode=MetadataMode.NONE).strip()
+        )
+        return {
+            "file_name": safe_name,
+            "file_type": path.suffix.lower().lstrip("."),
+            "size_bytes": path.stat().st_size,
+            "content": content[:max_chars],
+            "truncated": len(content) > max_chars,
+        }
 
     async def rebuild(self) -> KnowledgeRuntime:
         async with self._lock:
@@ -182,6 +219,11 @@ class DocumentKnowledgeBase:
                 vector_index=None,
                 retrieval_mode="disabled",
                 warnings=[],
+                pipeline_stats={
+                    "storage_dir": str(self.storage_dir),
+                    "docstore_nodes": 0,
+                    "cache_entries": 0,
+                },
             )
 
         reader = SimpleDirectoryReader(
@@ -191,11 +233,29 @@ class DocumentKnowledgeBase:
             raise_on_error=True,
         )
         documents = reader.load_data(show_progress=False)
+        docstore, cache, pipeline_warnings = self._load_ingestion_storage()
+        docstore_nodes_before = len(docstore.docs)
+        cache_entries_before = len(
+            cache.cache.get_all(collection=cache.collection)
+        )
         pipeline = IngestionPipeline(
             name="document-qa-sentence-window",
             transformations=[self.node_parser],
+            cache=cache,
+            docstore=docstore,
+            docstore_strategy=DocstoreStrategy.DUPLICATES_ONLY,
         )
         nodes = list(pipeline.run(documents=documents, show_progress=False))
+        if not nodes or any(isinstance(node, Document) for node in nodes):
+            # DUPLICATES_ONLY may return no new nodes when the Docstore already
+            # knows the documents. Runtime retrieval still needs typed sentence
+            # nodes, so re-run the declared parser rather than reusing Documents.
+            nodes = list(
+                self.node_parser.get_nodes_from_documents(
+                    documents,
+                    show_progress=False,
+                )
+            )
         if not nodes:
             raise ValueError("文档解析后没有得到任何文本节点。")
 
@@ -207,6 +267,20 @@ class DocumentKnowledgeBase:
             node.excluded_llm_metadata_keys = sorted(
                 set(node.excluded_llm_metadata_keys) | hidden_keys
             )
+
+        self.storage_dir.mkdir(parents=True, exist_ok=True)
+        docstore.persist(str(self.storage_dir / "docstore.json"))
+        cache.persist(str(self.storage_dir / "ingestion_cache.json"))
+        pipeline_stats = {
+            "storage_dir": str(self.storage_dir),
+            "pipeline_nodes": len(nodes),
+            "docstore_documents_before": docstore_nodes_before,
+            "docstore_documents": len(docstore.docs),
+            "cache_entries_before": cache_entries_before,
+            "cache_entries": len(
+                cache.cache.get_all(collection=cache.collection)
+            ),
+        }
 
         retrieval_warnings: list[str] = []
         bm25 = BM25Retriever(
@@ -242,8 +316,40 @@ class DocumentKnowledgeBase:
             bm25_retriever=bm25,
             vector_index=vector_index,
             retrieval_mode=retrieval_mode,
-            warnings=retrieval_warnings,
+            warnings=[*pipeline_warnings, *retrieval_warnings],
+            pipeline_stats=pipeline_stats,
         )
+
+    def _load_ingestion_storage(
+        self,
+    ) -> tuple[SimpleDocumentStore, IngestionCache, list[str]]:
+        self.storage_dir.mkdir(parents=True, exist_ok=True)
+        docstore_path = self.storage_dir / "docstore.json"
+        cache_path = self.storage_dir / "ingestion_cache.json"
+        storage_warnings: list[str] = []
+        try:
+            docstore = (
+                SimpleDocumentStore.from_persist_path(str(docstore_path))
+                if docstore_path.exists()
+                else SimpleDocumentStore()
+            )
+        except Exception as exc:
+            storage_warnings.append(
+                f"Docstore 恢复失败，已重建：{type(exc).__name__}: {exc}"
+            )
+            docstore = SimpleDocumentStore()
+        try:
+            cache = (
+                IngestionCache.from_persist_path(str(cache_path))
+                if cache_path.exists()
+                else IngestionCache()
+            )
+        except Exception as exc:
+            storage_warnings.append(
+                f"IngestionCache 恢复失败，已重建：{type(exc).__name__}: {exc}"
+            )
+            cache = IngestionCache()
+        return docstore, cache, storage_warnings
 
     def _file_metadata(self, path: str) -> dict[str, str]:
         source = Path(path)
@@ -256,24 +362,48 @@ class DocumentKnowledgeBase:
     async def retrieve(
         self, query: str, top_k: int
     ) -> RetrievedEvidence | NoEvidenceFound:
+        return await self.retrieve_many(
+            [query], top_k, strategy="standard"
+        )
+
+    async def retrieve_many(
+        self,
+        queries: list[str],
+        top_k: int,
+        *,
+        strategy: str = "multi_query",
+    ) -> RetrievedEvidence | NoEvidenceFound:
         runtime = self._runtime
+        normalized_queries = list(
+            dict.fromkeys(query.strip() for query in queries if query.strip())
+        )
+        if not normalized_queries:
+            normalized_queries = [""]
+        primary_query = normalized_queries[0]
         if not runtime.nodes or runtime.bm25_retriever is None:
             return NoEvidenceFound(
-                question=query,
-                retrieval_query=query,
+                question=primary_query,
+                retrieval_query=primary_query,
                 reason="知识库尚未索引任何文档。",
                 retrieval_mode=runtime.retrieval_mode,
+                retrieval_queries=normalized_queries,
+                strategy=strategy,
             )
 
         candidates = await asyncio.to_thread(
-            self._retrieve_sync, query, max(top_k * 2, top_k)
+            self._retrieve_multi_sync,
+            normalized_queries,
+            max(top_k * 2, top_k),
+            strategy,
         )
         if not candidates:
             return NoEvidenceFound(
-                question=query,
-                retrieval_query=query,
-                reason="检索结果没有达到相似度阈值。",
+                question=primary_query,
+                retrieval_query=primary_query,
+                reason="多查询检索没有找到达到阈值的可靠证据。",
                 retrieval_mode=runtime.retrieval_mode,
+                retrieval_queries=normalized_queries,
+                strategy=strategy,
             )
 
         evidence: list = []
@@ -298,12 +428,128 @@ class DocumentKnowledgeBase:
             )
 
         return RetrievedEvidence(
-            question=query,
-            retrieval_query=query,
+            question=primary_query,
+            retrieval_query=primary_query,
+            retrieval_queries=normalized_queries,
             top_k=top_k,
             evidence=[RetrievedChunk.model_validate(item) for item in evidence],
-            retrieval_mode=runtime.retrieval_mode,
+            retrieval_mode=self._strategy_retrieval_mode(runtime.retrieval_mode, strategy),
+            strategy=strategy,
         )
+
+    @staticmethod
+    def _strategy_retrieval_mode(base_mode: str, strategy: str) -> str:
+        if strategy == "multi_query":
+            return f"{base_mode}+multi-query-rrf"
+        if strategy == "precise":
+            return f"{base_mode}+multi-query-rrf+context-compression"
+        return base_mode
+
+    def _retrieve_multi_sync(
+        self,
+        queries: list[str],
+        top_k: int,
+        strategy: str,
+    ) -> list[NodeWithScore]:
+        if len(queries) == 1:
+            return self._retrieve_sync(queries[0], top_k)
+
+        fused: dict[str, float] = {}
+        node_map: dict[str, NodeWithScore] = {}
+        for query_index, query in enumerate(queries):
+            query_results = self._retrieve_sync(query, top_k)
+            query_weight = 1.25 if query_index == 0 else 1.0
+            for rank, item in enumerate(query_results):
+                node_id = item.node.node_id
+                reciprocal_rank = query_weight / (60 + rank + 1)
+                fused[node_id] = fused.get(node_id, 0.0) + reciprocal_rank
+                if node_id not in node_map:
+                    node_map[node_id] = NodeWithScore(
+                        node=item.node.model_copy(deep=True),
+                        score=float(item.score or 0.0),
+                    )
+
+        if not fused:
+            return []
+
+        query_terms: set[str] = set()
+        for query in queries:
+            query_terms |= self._content_terms(query)
+
+        reranked: list[NodeWithScore] = []
+        for node_id, rank_score in fused.items():
+            item = node_map[node_id]
+            content_terms = self._content_terms(
+                item.node.get_content(metadata_mode=MetadataMode.NONE)
+            )
+            coverage = (
+                len(query_terms & content_terms) / len(query_terms)
+                if query_terms
+                else 0.0
+            )
+            combined = rank_score + coverage * 0.002
+            reranked.append(NodeWithScore(node=item.node, score=combined))
+
+        reranked.sort(key=lambda item: item.score or 0.0, reverse=True)
+        reranked = reranked[:top_k]
+        if strategy == "precise":
+            reranked = [
+                NodeWithScore(
+                    node=self._compress_node(item.node, query_terms),
+                    score=item.score,
+                )
+                for item in reranked
+            ]
+
+        max_score = max(float(item.score or 0.0) for item in reranked)
+        for item in reranked:
+            item.score = float(item.score or 0.0) / max_score
+        return reranked
+
+    @staticmethod
+    def _compress_node(node, query_terms: set[str]):
+        content = node.get_content(metadata_mode=MetadataMode.NONE)
+        if len(content) <= 700:
+            return node
+        sentences = [
+            sentence.strip()
+            for sentence in re.split(r"(?<=[。！？!?；;])\s*|\n+", content)
+            if sentence.strip()
+        ]
+        if len(sentences) <= 2 or not query_terms:
+            return node
+
+        scored = [
+            (
+                len(query_terms & DocumentKnowledgeBase._content_terms(sentence)),
+                index,
+                sentence,
+            )
+            for index, sentence in enumerate(sentences)
+        ]
+        ranked_indices = [
+            index
+            for overlap, index, _ in sorted(scored, reverse=True)
+            if overlap > 0
+        ][:2]
+        if not ranked_indices:
+            return node
+        selected = {
+            neighbor
+            for index in ranked_indices
+            for neighbor in (index - 1, index, index + 1)
+            if 0 <= neighbor < len(sentences)
+        }
+
+        compressed = node.model_copy(deep=True)
+        compressed.set_content(
+            " ".join(
+                sentence
+                for index, sentence in enumerate(sentences)
+                if index in selected
+            )
+        )
+        return compressed
 
     def _retrieve_sync(self, query: str, top_k: int) -> list[NodeWithScore]:
         runtime = self._runtime
