@@ -91,6 +91,20 @@
             </div>
           </section>
 
+          <details class="capability-card" data-testid="llama-capabilities">
+            <summary>
+              <span>
+                <span class="eyebrow">LLAMAINDEX NATIVE</span>
+                <strong>框架能力</strong>
+              </span>
+              <span class="count-label" id="feature-count">—</span>
+            </summary>
+            <ul class="feature-list" id="feature-list">
+              <li>正在检测原生组件</li>
+            </ul>
+            <div class="pipeline-stats" id="pipeline-stats"></div>
+          </details>
+
           <section class="sidebar-section">
             <div class="section-heading compact">
               <div>
@@ -209,9 +223,24 @@
                 autocomplete="off"
               ></textarea>
               <div class="composer-footer">
-                <span class="composer-hint">
-                  <kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行
-                </span>
+                <div class="composer-tools">
+                  <label class="strategy-picker" for="rag-strategy">
+                    <span>RAG</span>
+                    <select
+                      id="rag-strategy"
+                      data-testid="rag-strategy"
+                      aria-label="选择 RAG 检索策略"
+                    >
+                      <option value="standard">标准 · 单查询</option>
+                      <option value="multi_query" selected>多查询 · RRF</option>
+                      <option value="precise">精准 · 重排与压缩</option>
+                      <option value="native">原生 · Router / 子问题</option>
+                    </select>
+                  </label>
+                  <span class="composer-hint">
+                    <kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行
+                  </span>
+                </div>
                 <button
                   class="send-button"
                   id="send-button"

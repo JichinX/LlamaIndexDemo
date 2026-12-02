@@ -1,31 +1,43 @@
-INFO:     Started server process [38147]
+INFO:     Started server process [6155]
 INFO:     Waiting for application startup.
-2026-12-01 00:44:46,723 - DEBUG - Building index from IDs objects
+2026-12-02 21:56:43,741 - DEBUG - Building index from IDs objects
 INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:60987 (Press CTRL+C to quit)
-INFO:     127.0.0.1:61000 - "GET /health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61033 - "GET / HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61033 - "GET /static/styles.css HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61034 - "GET /static/app.js HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61034 - "GET /health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
-2026-12-01 00:44:48,528 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
-INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
-2026-12-01 00:44:50,734 - DEBUG - Building index from IDs objects
-INFO:     127.0.0.1:61034 - "POST /documents HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
-2026-12-01 00:44:50,870 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
-INFO:     127.0.0.1:61034 - "POST /chat/stream HTTP/1.1" 200 OK
-2026-12-01 00:44:52,502 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
-INFO:     127.0.0.1:61068 - "GET / HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61068 - "GET /static/styles.css HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61069 - "GET /static/app.js HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61069 - "GET /health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61069 - "POST /chat/stream HTTP/1.1" 200 OK
-2026-12-01 00:44:54,717 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     Uvicorn running on http://127.0.0.1:56588 (Press CTRL+C to quit)
+INFO:     127.0.0.1:56604 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56609 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56609 - "GET /static/harness.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56610 - "GET /static/harness.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56610 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56610 - "GET /documents/preview/workflow-guide.md HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56610 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-02 21:56:45,808 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+2026-12-02 21:56:50,593 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56610 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56610 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56610 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-02 21:56:52,973 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+2026-12-02 21:56:56,014 - DEBUG - Building index from IDs objects
+2026-12-02 21:56:56,014 - WARNING - As bm25s.BM25 requires k less than or equal to number of nodes added. Overriding the value of similarity_top_k to number of nodes added.
+INFO:     127.0.0.1:56610 - "POST /documents HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56610 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-02 21:56:56,183 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+2026-12-02 21:56:59,190 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56610 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-02 21:57:00,944 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+2026-12-02 21:57:03,127 - INFO - Selecting query engine 1: 该问题询问 Workflows 如何编排 step，属于具体机制/流程细节，因此选择用于查询具体事实、机制和细节的选项 (2)。.
+2026-12-02 21:57:03,203 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56610 - "POST /chat/stream HTTP/1.1" 200 OK
+2026-12-02 21:57:05,185 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+2026-12-02 21:57:08,993 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+2026-12-02 21:57:09,958 - INFO - Selecting query engine 1: 该问题询问 Workflows 传递事件的具体机制，属于需要查询具体事实、机制和细节的问题，因此对应选项 (2)。.
+2026-12-02 21:57:10,047 - INFO - HTTP Request: POST https://api.deepseek.com/chat/completions "HTTP/1.1 200 OK"
+INFO:     127.0.0.1:56743 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56744 - "GET /static/harness.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56743 - "GET /static/harness.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56743 - "GET /health HTTP/1.1" 200 OK
 INFO:     Shutting down
 INFO:     Waiting for application shutdown.
 INFO:     Application shutdown complete.
-INFO:     Finished server process [38147]
-/Users/jichinx/.local/share/uv/python/cpython-3.14-macos-aarch64-none/lib/python3.14/multiprocessing/resource_tracker.py:297: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown: {'/mp-tzovliai'}
+INFO:     Finished server process [6155]
+/Users/jichinx/.local/share/uv/python/cpython-3.14-macos-aarch64-none/lib/python3.14/multiprocessing/resource_tracker.py:297: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown: {'/mp-3_r_jz8i'}
   warnings.warn(

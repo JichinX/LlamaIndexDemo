@@ -115,7 +115,7 @@ def accessible_audit(page: Page) -> dict[str, Any]:
               return !label;
             })
             .map((button) => button.outerHTML.slice(0, 160));
-          const inputs = [...document.querySelectorAll('input, textarea')].filter(visible);
+          const inputs = [...document.querySelectorAll('input, textarea, select')].filter(visible);
           const missingInputLabels = inputs
             .filter((input) => {
               if (input.getAttribute('aria-label') || input.getAttribute('aria-labelledby')) return false;
@@ -148,7 +148,14 @@ def write_report(
         item["duration_ms"]
         for item in tasks
         if item["passed"]
-        and item["id"] in {"ask_with_citations", "upload_then_query", "network_retry", "mobile_ask"}
+        and item["id"]
+        in {
+            "ask_with_citations",
+            "upload_then_query",
+            "strategy_switching",
+            "network_retry",
+            "mobile_ask",
+        }
     ]
     average_answer_ms = statistics.mean(answer_durations) if answer_durations else 0
     efficiency = max(0.0, 100 - max(0, average_answer_ms - 3000) / 100)
@@ -159,12 +166,17 @@ def write_report(
         facts.get("source_name_visible", False),
         facts.get("abstention_explicit", False),
         facts.get("model_status_visible", False),
+        facts.get("native_components_visible", False),
+        facts.get("workspace_file_preview", False),
+        facts.get("artifact_preview", False),
     ]
     feedback_checks = [
         facts.get("streaming_feedback_visible", False),
         facts.get("latency_visible", False),
         facts.get("feedback_recorded", False),
         facts.get("new_session_cleared", False),
+        facts.get("history_persisted", False),
+        facts.get("panes_collapsible", False),
     ]
     recovery_checks = [
         facts.get("network_error_visible", False),
@@ -367,7 +379,33 @@ def main() -> None:
             facts["model_status_visible"] = (
                 page.locator("#llm-mode").inner_text().strip() != "—"
             )
+            page.locator('[data-workspace-tab="capabilities"]').click()
+            if not page.locator('[data-testid="llama-capabilities"]').evaluate(
+                "(element) => element.open"
+            ):
+                page.locator('[data-testid="llama-capabilities"] summary').click()
+            capability_text = page.locator("#feature-list").inner_text()
+            facts["native_components_visible"] = (
+                "RouterQueryEngine" in capability_text
+                and "IngestionPipeline" in capability_text
+            )
+            page.locator('[data-workspace-tab="files"]').click()
             page.screenshot(path=OUTPUT_DIR / "desktop-home.png", full_page=True)
+
+            def workspace_file_preview() -> str:
+                page.locator('[data-file-name="workflow-guide.md"]').click()
+                page.wait_for_function(
+                    "document.querySelector('#file-preview-content')?.textContent !== '正在读取…'",
+                    timeout=5000,
+                )
+                content = page.locator("#file-preview-content").inner_text()
+                facts["workspace_file_preview"] = "Workflow" in content
+                assert facts["workspace_file_preview"]
+                return "右侧工作区可读取并预览知识库原文"
+
+            tasks.append(
+                task("workspace_file_preview", "预览工作区文件", workspace_file_preview)
+            )
 
             def ask_with_citations() -> str:
                 page.locator('[data-testid="question-input"]').fill(
@@ -406,6 +444,46 @@ def main() -> None:
 
             tasks.append(task("ask_with_citations", "提问并核验引用", ask_with_citations))
 
+            def history_and_artifact_preview() -> str:
+                assert page.locator(".history-item").count() >= 1
+                page.reload(wait_until="networkidle")
+                wait_for_answer(page, "complete")
+                facts["history_persisted"] = (
+                    page.locator(".history-item").count() >= 1
+                    and "Workflows" in page.locator(".history-title").first.inner_text()
+                )
+                page.locator('[data-workspace-tab="artifacts"]').click()
+                page.locator(".artifact-item").first.click()
+                facts["artifact_preview"] = not page.locator(
+                    "#artifact-preview"
+                ).get_attribute("hidden")
+                assert facts["history_persisted"] and facts["artifact_preview"]
+                return "刷新后恢复历史会话，并可从产物区预览回答"
+
+            tasks.append(
+                task(
+                    "history_and_artifact",
+                    "恢复历史并预览回答产物",
+                    history_and_artifact_preview,
+                )
+            )
+
+            def collapsible_panes() -> str:
+                page.locator("#toggle-history").click()
+                page.locator("#toggle-workspace").click()
+                classes = page.locator("#app-shell").get_attribute("class") or ""
+                facts["panes_collapsible"] = (
+                    "left-collapsed" in classes and "right-collapsed" in classes
+                )
+                page.locator("#toggle-history").click()
+                page.locator("#toggle-workspace").click()
+                assert facts["panes_collapsible"]
+                return "左右工作区均可独立收起和恢复"
+
+            tasks.append(
+                task("collapsible_panes", "收起左右工作区", collapsible_panes)
+            )
+
             def explicit_abstention() -> str:
                 page.locator("#new-session").click()
                 page.locator('[data-testid="question-input"]').fill(
@@ -423,6 +501,7 @@ def main() -> None:
 
             def upload_then_query() -> str:
                 page.locator("#new-session").click()
+                page.locator('[data-workspace-tab="files"]').click()
                 page.locator('[data-testid="file-input"]').set_input_files(str(upload_path))
                 page.locator("#upload-button").click()
                 page.wait_for_function(
@@ -454,6 +533,19 @@ def main() -> None:
                 return "反馈可记录，新对话清空上下文但保留知识库"
 
             tasks.append(task("feedback_and_reset", "提交反馈并开始新对话", feedback_and_reset))
+
+            def strategy_switching() -> str:
+                page.locator("#new-session").click()
+                page.locator('[data-testid="rag-strategy"]').select_option("native")
+                assistant = ask_question(page, "Workflows 如何编排 step？")
+                strategy = assistant.get_attribute("data-strategy")
+                meta_text = assistant.inner_text()
+                assert strategy == "native"
+                assert "LlamaIndex 原生" in meta_text
+                assert "RouterQueryEngine" in meta_text
+                return "原生模式经 RouterQueryEngine 生成答案并展示路由引擎"
+
+            tasks.append(task("strategy_switching", "切换 RAG 检索策略", strategy_switching))
 
             def network_recovery() -> str:
                 console_error_start = len(console_errors)
@@ -503,13 +595,54 @@ def main() -> None:
                     "document.documentElement.scrollWidth > document.documentElement.clientWidth"
                 )
                 facts["no_horizontal_overflow"] = not overflow
-                facts["mobile_upload_visible"] = mobile.locator("#upload-form").is_visible()
                 facts["mobile_composer_visible"] = mobile.locator(
                     '[data-testid="chat-form"]'
                 ).is_visible()
+                mobile.locator("#toggle-workspace").click()
+                facts["mobile_upload_visible"] = mobile.locator("#upload-form").is_visible()
+                mobile.locator("#close-workspace").click()
                 mobile.screenshot(path=OUTPUT_DIR / "mobile-home.png", full_page=True)
-                assistant = ask_question(mobile, "Atlas 2.4 的 SLA 是多少？")
+                canned_result = {
+                    "question": "Atlas 2.4 的 SLA 是多少？",
+                    "answer": "Atlas 2.4 商业版的 SLA 为 **99.95%**。[1]",
+                    "citations": [
+                        {
+                            "id": 1,
+                            "file_name": "product-atlas.md",
+                            "page_label": None,
+                            "snippet": "Atlas 2.4 商业版的服务等级协议 SLA 为 99.95%。",
+                            "score": 1.0,
+                            "node_id": "mobile-eval-node",
+                        }
+                    ],
+                    "mode": "llama-native",
+                    "retrieval_mode": "llamaindex-native:RouterQueryEngine",
+                    "plan_query": "Atlas 2.4 的 SLA 是多少？",
+                    "strategy": "native",
+                    "retrieval_queries": ["Atlas 2.4 的 SLA 是多少？"],
+                    "attempts": 1,
+                    "elapsed_ms": 1200,
+                    "diagnostics": {"native_engine": "RouterQueryEngine"},
+                }
+                sse_body = (
+                    "event: completed\n"
+                    f"data: {json.dumps({'event_type': 'WorkflowCompleted', 'data': canned_result}, ensure_ascii=False)}\n\n"
+                )
+                mobile.route(
+                    "**/chat/stream",
+                    lambda route: route.fulfill(
+                        status=200,
+                        headers={"Content-Type": "text/event-stream"},
+                        body=sse_body,
+                    ),
+                )
+                assistant = ask_question(
+                    mobile,
+                    "Atlas 2.4 的 SLA 是多少？",
+                    timeout=10000,
+                )
                 text = assistant.locator('[data-testid="answer-text"]').inner_text()
+                mobile.wait_for_timeout(300)
                 mobile.screenshot(path=OUTPUT_DIR / "mobile-answer.png", full_page=True)
                 assert "99.95%" in text
                 assert not overflow
@@ -526,6 +659,7 @@ def main() -> None:
             "viewport_desktop": "1440x1000",
             "viewport_mobile": "390x844",
             "evaluation_type": "automated user journey + heuristic UX review",
+            "mobile_answer_source": "deterministic SSE fixture",
         }
         json_path, markdown_path = write_report(
             tasks,

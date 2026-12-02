@@ -3,6 +3,7 @@ const state = {
   busy: false,
   status: null,
   pendingFiles: [],
+  strategy: "multi_query",
 };
 
 const elements = {
@@ -17,6 +18,9 @@ const elements = {
   llmMode: document.querySelector("#llm-mode"),
   documentList: document.querySelector("#document-list"),
   documentListCount: document.querySelector("#document-list-count"),
+  featureCount: document.querySelector("#feature-count"),
+  featureList: document.querySelector("#feature-list"),
+  pipelineStats: document.querySelector("#pipeline-stats"),
   uploadForm: document.querySelector("#upload-form"),
   uploadButton: document.querySelector("#upload-button"),
   fileInput: document.querySelector("#file-input"),
@@ -26,6 +30,7 @@ const elements = {
   emptyState: document.querySelector("#empty-state"),
   chatForm: document.querySelector("#chat-form"),
   questionInput: document.querySelector("#question-input"),
+  strategy: document.querySelector("#rag-strategy"),
   sendButton: document.querySelector("#send-button"),
   toastRegion: document.querySelector("#toast-region"),
 };
@@ -55,6 +60,21 @@ const PROGRESS_LABELS = {
   WorkflowFailed: "处理失败",
 };
 
+const STRATEGY_LABELS = {
+  standard: "标准 RAG",
+  multi_query: "多查询 RAG",
+  precise: "精准 RAG",
+  native: "LlamaIndex 原生",
+};
+
+const MODE_LABELS = {
+  "llm-grounded": "DeepSeek 基于证据生成",
+  "local-extractive": "本地抽取式回答",
+  "local-fallback": "本地降级回答",
+  "llama-native": "LlamaIndex 原生引擎",
+  abstain: "证据不足 · 已拒答",
+};
+
 function init() {
   bindEvents();
   autoResizeTextarea();
@@ -73,6 +93,9 @@ function bindEvents() {
       event.preventDefault();
       elements.chatForm.requestSubmit();
     }
+  });
+  elements.strategy.addEventListener("change", () => {
+    state.strategy = elements.strategy.value;
   });
   elements.chatForm.addEventListener("submit", handleQuestionSubmit);
   elements.uploadForm.addEventListener("submit", handleUpload);
@@ -150,6 +173,7 @@ function renderHealth(health) {
     FRIENDLY_MODES[health.retrieval_mode] || health.retrieval_mode || "—";
   elements.llmMode.textContent = formatModelMode(health.llm_mode);
   elements.llmMode.title = health.llm_mode || "";
+  renderCapabilities(health);
 
   elements.status.classList.remove("is-error");
   elements.status.querySelector(".status-dot").classList.remove("is-loading");
@@ -178,6 +202,28 @@ function renderHealth(health) {
 
   if (health.warnings?.length) {
     health.warnings.forEach((warning) => showToast(warning, "error"));
+  }
+}
+
+function renderCapabilities(health) {
+  const features = Array.isArray(health.features) ? health.features : [];
+  elements.featureCount.textContent = String(features.length);
+  elements.featureList.replaceChildren(
+    ...features.map((feature) => {
+      const item = document.createElement("li");
+      item.textContent = feature;
+      return item;
+    }),
+  );
+  if (!features.length) {
+    elements.featureList.innerHTML = "<li>知识库尚未加载</li>";
+  }
+  const stats = health.pipeline_stats || {};
+  if (stats.pipeline_nodes) {
+    elements.pipelineStats.textContent =
+      `Pipeline ${stats.pipeline_nodes} 节点 · Docstore ${stats.docstore_documents || 0} 文档 · Cache ${stats.cache_entries || 0} 项`;
+  } else {
+    elements.pipelineStats.textContent = "";
   }
 }
 
@@ -273,6 +319,7 @@ async function handleQuestionSubmit(event) {
 
   state.busy = true;
   elements.chatLog.setAttribute("aria-busy", "true");
+  elements.strategy.disabled = true;
   elements.questionInput.value = "";
   autoResizeTextarea();
   updateSendState();
@@ -287,6 +334,7 @@ async function handleQuestionSubmit(event) {
   } finally {
     state.busy = false;
     elements.chatLog.removeAttribute("aria-busy");
+    elements.strategy.disabled = false;
     updateSendState();
     elements.questionInput.focus();
   }
@@ -363,6 +411,7 @@ async function streamAnswer(question, assistant) {
     body: JSON.stringify({
       question,
       session_id: state.sessionId,
+      strategy: state.strategy,
     }),
     signal: controller.signal,
   });
@@ -464,6 +513,7 @@ function updateProgressFromEvent(item, assistant) {
 
 function renderAssistantResult(assistant, result, question) {
   assistant.dataset.state = result.mode === "abstain" ? "abstain" : "complete";
+  assistant.dataset.strategy = result.strategy || "standard";
   const bubble = assistant.querySelector(".message-bubble");
   const progress = bubble.querySelector(".progress-zone");
   progress?.remove();
@@ -478,14 +528,23 @@ function renderAssistantResult(assistant, result, question) {
   meta.className = "answer-meta";
   const modeChip = document.createElement("span");
   modeChip.className = "meta-chip";
-  modeChip.textContent =
-    result.mode === "llm-grounded" ? "DeepSeek 基于证据生成" :
-    result.mode === "abstain" ? "证据不足 · 已拒答" : result.mode;
+  modeChip.textContent = MODE_LABELS[result.mode] || result.mode;
   if (result.mode === "abstain") modeChip.classList.add("abstain");
+  const strategyChip = document.createElement("span");
+  strategyChip.className = "meta-chip";
+  strategyChip.textContent =
+    STRATEGY_LABELS[result.strategy] || result.strategy || "RAG";
+  const nativeEngine = result.diagnostics?.native_engine;
+  if (nativeEngine) {
+    const engineChip = document.createElement("span");
+    engineChip.className = "meta-chip";
+    engineChip.textContent = nativeEngine;
+    meta.append(engineChip);
+  }
   const latencyChip = document.createElement("span");
   latencyChip.className = "meta-chip";
   latencyChip.textContent = `耗时 ${formatDuration(result.elapsed_ms || 0)}`;
-  meta.append(modeChip, latencyChip);
+  meta.append(modeChip, strategyChip, latencyChip);
   bubble.append(meta);
 
   if (result.citations?.length) {

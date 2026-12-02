@@ -316,6 +316,58 @@ a:focus-visible {
     linear-gradient(135deg, rgba(255, 255, 252, 0.94), rgba(231, 244, 237, 0.88));
 }
 
+.capability-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 252, 0.62);
+}
+
+.capability-card summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.capability-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.capability-card summary strong {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-serif);
+  font-size: 14px;
+}
+
+.feature-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 11px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-list li {
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: var(--ink-soft);
+  background: rgba(228, 244, 237, 0.58);
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.pipeline-stats {
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: 8px;
+  line-height: 1.55;
+}
+
 .section-heading {
   display: flex;
   align-items: flex-start;
@@ -1230,6 +1282,45 @@ a:focus-visible {
   gap: 10px;
 }
 
+.composer-tools {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+
+.strategy-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 27px;
+  padding: 3px 6px 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink-muted);
+  background: rgba(228, 244, 237, 0.34);
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.strategy-picker select {
+  max-width: 150px;
+  padding: 2px 18px 2px 3px;
+  border: 0;
+  outline: 0;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.strategy-picker:focus-within {
+  border-color: rgba(12, 107, 79, 0.3);
+  box-shadow: 0 0 0 3px rgba(12, 107, 79, 0.06);
+}
+
 .composer-hint {
   color: var(--ink-muted);
   font-size: 9px;
@@ -1407,6 +1498,7 @@ kbd {
   }
 
   .overview-card,
+  .capability-card,
   .document-section,
   .trust-note {
     display: none;
@@ -1526,6 +1618,19 @@ kbd {
   .disclaimer,
   .mode-legend {
     display: none;
+  }
+
+  .composer-tools {
+    flex: 1;
+  }
+
+  .strategy-picker {
+    width: 100%;
+  }
+
+  .strategy-picker select {
+    width: 100%;
+    max-width: none;
   }
 
   .composer-footer {

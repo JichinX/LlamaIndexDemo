@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from docqa.config import Settings
-from docqa.models import ChatRequest, KnowledgeStatus, QAResult
+from docqa.models import ChatRequest, DocumentPreview, KnowledgeStatus, QAResult
 from docqa.service import DocumentQAService
 
 
@@ -41,10 +41,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", include_in_schema=False)
     async def frontend() -> FileResponse:
-        return FileResponse(WEB_DIR / "index.html")
+        return FileResponse(WEB_DIR / "harness.html")
 
     @app.get("/ui", include_in_schema=False)
     async def frontend_ui() -> FileResponse:
+        return FileResponse(WEB_DIR / "harness.html")
+
+    @app.get("/classic", include_in_schema=False)
+    async def classic_frontend() -> FileResponse:
         return FileResponse(WEB_DIR / "index.html")
 
     @app.get("/health", response_model=KnowledgeStatus, tags=["system"])
@@ -84,17 +88,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+    @app.get(
+        "/documents/preview/{file_name}",
+        response_model=DocumentPreview,
+        tags=["documents"],
+    )
+    async def preview_document(
+        request: Request, file_name: str
+    ) -> DocumentPreview:
+        try:
+            return await get_service(request).preview_document(file_name)
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
     @app.post("/chat", response_model=QAResult, tags=["agent"])
     async def chat(request: Request, body: ChatRequest) -> QAResult:
         return await get_service(request).ask(
-            body.question, body.session_id, body.top_k
+            body.question,
+            body.session_id,
+            body.top_k,
+            body.strategy.value,
         )
 
     @app.post("/chat/stream", tags=["agent"])
     async def chat_stream(request: Request, body: ChatRequest):
         return StreamingResponse(
             get_service(request).stream_sse(
-                body.question, body.session_id, body.top_k
+                body.question,
+                body.session_id,
+                body.top_k,
+                body.strategy.value,
             ),
             media_type="text/event-stream",
             headers={

@@ -79,13 +79,41 @@ def test_frontend_and_health_assets(tmp_path: Path) -> None:
 
     with TestClient(app) as client:
         home = client.get("/")
-        stylesheet = client.get("/static/styles.css")
-        script = client.get("/static/app.js")
+        stylesheet = client.get("/static/harness.css")
+        script = client.get("/static/harness.js")
         health = client.get("/health")
 
     assert home.status_code == 200
     assert "知问" in home.text
+    assert 'data-testid="rag-strategy"' in home.text
     assert stylesheet.status_code == 200
     assert script.status_code == 200
     assert health.status_code == 200
     assert health.json()["files"] == []
+    assert "SentenceWindowNodeParser" in health.json()["features"]
+
+
+def test_document_preview_endpoint(tmp_path: Path) -> None:
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    (docs_dir / "guide.md").write_text(
+        "# Guide\n\n这是用于工作区预览的文档内容。",
+        encoding="utf-8",
+    )
+    app = create_app(
+        Settings(
+            docs_dir=docs_dir,
+            api_key=None,
+            embedding_enabled=False,
+            workflow_timeout=30,
+        )
+    )
+
+    with TestClient(app) as client:
+        preview = client.get("/documents/preview/guide.md")
+        missing = client.get("/documents/preview/missing.md")
+
+    assert preview.status_code == 200
+    assert "工作区预览" in preview.json()["content"]
+    assert preview.json()["file_type"] == "md"
+    assert missing.status_code == 404

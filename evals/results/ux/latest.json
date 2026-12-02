@@ -10,16 +10,17 @@
     ],
     "viewport_desktop": "1440x1000",
     "viewport_mobile": "390x844",
-    "evaluation_type": "automated user journey + heuristic UX review"
+    "evaluation_type": "automated user journey + heuristic UX review",
+    "mobile_answer_source": "deterministic SSE fixture"
   },
-  "overall_score": 100.0,
+  "overall_score": 97.81,
   "passed": true,
-  "passed_tasks": 6,
-  "total_tasks": 6,
-  "average_answer_ms": 1802,
+  "passed_tasks": 10,
+  "total_tasks": 10,
+  "average_answer_ms": 4457,
   "dimensions": {
     "task_completion": 100.0,
-    "efficiency": 100.0,
+    "efficiency": 85.43,
     "trust_transparency": 100.0,
     "feedback_control": 100.0,
     "error_recovery": 100.0,
@@ -35,18 +36,42 @@
   },
   "tasks": [
     {
+      "id": "workspace_file_preview",
+      "title": "预览工作区文件",
+      "passed": true,
+      "duration_ms": 56,
+      "observation": "右侧工作区可读取并预览知识库原文",
+      "error": null
+    },
+    {
       "id": "ask_with_citations",
       "title": "提问并核验引用",
       "passed": true,
-      "duration_ms": 2045,
+      "duration_ms": 6107,
       "observation": "答案含事件说明，展示 1 条可展开引用",
+      "error": null
+    },
+    {
+      "id": "history_and_artifact",
+      "title": "恢复历史并预览回答产物",
+      "passed": true,
+      "duration_ms": 630,
+      "observation": "刷新后恢复历史会话，并可从产物区预览回答",
+      "error": null
+    },
+    {
+      "id": "collapsible_panes",
+      "title": "收起左右工作区",
+      "passed": true,
+      "duration_ms": 251,
+      "observation": "左右工作区均可独立收起和恢复",
       "error": null
     },
     {
       "id": "honest_abstention",
       "title": "越界问题应诚实拒答",
       "passed": true,
-      "duration_ms": 68,
+      "duration_ms": 3329,
       "observation": "Agent 明确说明证据不足，没有编造答案",
       "error": null
     },
@@ -54,7 +79,7 @@
       "id": "upload_then_query",
       "title": "上传文档后立即提问",
       "passed": true,
-      "duration_ms": 1516,
+      "duration_ms": 4500,
       "observation": "上传后无需刷新，文档计数和问答结果同步更新",
       "error": null
     },
@@ -62,15 +87,23 @@
       "id": "feedback_and_reset",
       "title": "提交反馈并开始新对话",
       "passed": true,
-      "duration_ms": 68,
+      "duration_ms": 67,
       "observation": "反馈可记录，新对话清空上下文但保留知识库",
+      "error": null
+    },
+    {
+      "id": "strategy_switching",
+      "title": "切换 RAG 检索策略",
+      "passed": true,
+      "duration_ms": 4348,
+      "observation": "原生模式经 RouterQueryEngine 生成答案并展示路由引擎",
       "error": null
     },
     {
       "id": "network_retry",
       "title": "网络失败后的恢复",
       "passed": true,
-      "duration_ms": 1847,
+      "duration_ms": 6832,
       "observation": "模拟断网时显示错误与重试；恢复后点击重试成功",
       "error": null
     },
@@ -78,19 +111,24 @@
       "id": "mobile_ask",
       "title": "手机端完成一次文档问答",
       "passed": true,
-      "duration_ms": 1799,
+      "duration_ms": 499,
       "observation": "移动端保留上传入口，问答与引用无横向溢出",
       "error": null
     }
   ],
   "facts": {
     "model_status_visible": true,
+    "native_components_visible": true,
+    "workspace_file_preview": true,
     "streaming_feedback_visible": true,
     "keyboard_send_succeeded": true,
     "citation_visible": true,
     "source_name_visible": true,
     "latency_visible": true,
     "citation_detail_visible": true,
+    "history_persisted": true,
+    "artifact_preview": true,
+    "panes_collapsible": true,
     "abstention_explicit": true,
     "new_session_cleared": true,
     "feedback_recorded": true,
@@ -98,15 +136,15 @@
     "intentional_network_console_errors": 1,
     "retry_succeeded": true,
     "no_horizontal_overflow": true,
-    "mobile_upload_visible": true,
-    "mobile_composer_visible": true
+    "mobile_composer_visible": true,
+    "mobile_upload_visible": true
   },
   "accessibility": {
     "lang": "zh-CN",
     "h1Count": 1,
     "missingButtonNames": [],
     "missingInputLabels": [],
-    "hasLiveRegions": 4
+    "hasLiveRegions": 3
   },
   "console_errors": [],
   "artifacts": {

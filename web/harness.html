@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f7f8f6" />
+    <meta
+      name="description"
+      content="LlamaIndex 文档问答智能体三栏工作台"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%2312231c'/%3E%3Cpath d='M18 40V29h7v11zm11 0V18h7v22zm11 0V24h7v16z' fill='%23b8efd4'/%3E%3C/svg%3E"
+    />
+    <title>知问 Workspace</title>
+    <link rel="stylesheet" href="/static/harness.css" />
+  </head>
+  <body>
+    <div class="app-shell" id="app-shell">
+      <header class="global-header">
+        <div class="header-left">
+          <button
+            class="header-icon"
+            id="toggle-history"
+            type="button"
+            aria-label="收起或展开历史会话"
+            title="历史会话"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <a class="brand" href="/" aria-label="知问首页">
+            <span class="brand-mark" aria-hidden="true">
+              <i></i><i></i><i></i>
+            </span>
+            <span class="brand-text">
+              <strong>知问</strong>
+              <small>LlamaIndex Workspace</small>
+            </span>
+          </a>
+          <div class="conversation-title" id="conversation-title">新对话</div>
+        </div>
+
+        <div class="header-actions">
+          <div class="status-pill" id="service-status" role="status" aria-live="polite">
+            <span class="status-dot is-loading" aria-hidden="true"></span>
+            <span id="status-text">连接中</span>
+          </div>
+          <button
+            class="header-icon"
+            id="toggle-workspace"
+            type="button"
+            aria-label="收起或展开工作区"
+            title="工作区"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 5h16v14H4zM15 5v14" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace-layout">
+        <aside class="history-pane" id="history-pane" aria-label="历史会话">
+          <div class="pane-header">
+            <div>
+              <span class="eyebrow">CONVERSATIONS</span>
+              <h2>历史会话</h2>
+            </div>
+            <button
+              class="icon-button"
+              id="new-session"
+              type="button"
+              title="新建对话"
+              aria-label="新建对话"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </div>
+          <label class="history-search">
+            <span class="sr-only">搜索历史会话</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6"></circle>
+              <path d="m16 16 4 4"></path>
+            </svg>
+            <input id="history-search" type="search" placeholder="搜索会话" />
+          </label>
+          <div class="history-list" id="history-list" data-testid="history-list">
+            <div class="history-empty">暂无历史会话</div>
+          </div>
+          <div class="history-footer">
+            <span>本地保存</span>
+            <span id="history-count">0 个会话</span>
+          </div>
+        </aside>
+
+        <main class="chat-pane">
+          <div class="chat-scroll" id="chat-log" data-testid="chat-log" aria-live="polite">
+            <section class="welcome-state" id="empty-state">
+              <div class="welcome-icon" aria-hidden="true">
+                <span></span>
+              </div>
+              <span class="eyebrow">DOCUMENT INTELLIGENCE</span>
+              <h1>从文档出发，回答有据可查</h1>
+              <p>
+                上传资料后直接提问。Agent 会展示检索进度、引用来源和
+                Workflow 执行路径。
+              </p>
+              <div class="suggestion-list">
+                <button type="button" data-prompt="请总结这个项目的主要设计。">
+                  <span class="suggestion-symbol">↗</span>
+                  <span>
+                    <strong>总结项目设计</strong>
+                    <small>请总结这个项目的主要设计。</small>
+                  </span>
+                </button>
+                <button type="button" data-prompt="Workflows 中 step 通过什么对象衔接？">
+                  <span class="suggestion-symbol">◇</span>
+                  <span>
+                    <strong>理解 Workflow</strong>
+                    <small>Workflows 中 step 通过什么对象衔接？</small>
+                  </span>
+                </button>
+                <button type="button" data-prompt="检索不到证据时会发生什么？">
+                  <span class="suggestion-symbol">⌕</span>
+                  <span>
+                    <strong>检查可信回答</strong>
+                    <small>检索不到证据时会发生什么？</small>
+                  </span>
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <div class="composer-dock">
+            <form class="composer" id="chat-form" data-testid="chat-form">
+              <label class="sr-only" for="question-input">输入问题</label>
+              <textarea
+                id="question-input"
+                data-testid="question-input"
+                rows="1"
+                maxlength="4000"
+                placeholder="询问当前知识库，Enter 发送，Shift + Enter 换行"
+              ></textarea>
+              <div class="composer-toolbar">
+                <div class="composer-actions">
+                  <button
+                    class="tool-button"
+                    id="attach-button"
+                    type="button"
+                    title="上传文档"
+                    aria-label="上传文档"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m9 12 5.5-5.5a3 3 0 1 1 4.2 4.2L10 19.4a5 5 0 0 1-7.1-7.1L12 3" />
+                    </svg>
+                    <span>文档</span>
+                  </button>
+                  <label class="tool-select" for="rag-strategy">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m12 3 8 4-8 4-8-4 8-4Zm-8 9 8 4 8-4M4 17l8 4 8-4" />
+                    </svg>
+                    <select
+                      id="rag-strategy"
+                      data-testid="rag-strategy"
+                      aria-label="选择 RAG 检索策略"
+                    >
+                      <option value="standard">标准 RAG</option>
+                      <option value="multi_query" selected>多查询 RAG</option>
+                      <option value="precise">精准 RAG</option>
+                      <option value="native">LlamaIndex 原生</option>
+                    </select>
+                  </label>
+                  <button
+                    class="tool-button is-active"
+                    id="toggle-citations"
+                    type="button"
+                    aria-pressed="true"
+                    title="显示或隐藏引用"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 5h14v14H5zM8 9h8M8 13h5" />
+                    </svg>
+                    <span>引用</span>
+                  </button>
+                </div>
+                <button
+                  class="send-button"
+                  id="send-button"
+                  data-testid="send-button"
+                  type="submit"
+                  disabled
+                  aria-label="发送问题"
+                >
+                  <span>发送</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m5 12 14-7-4 14-3-5-7-2Z" />
+                  </svg>
+                </button>
+              </div>
+            </form>
+            <p class="composer-note">
+              回答由 AI 基于当前文档生成，请结合引用原文做重要判断。
+            </p>
+          </div>
+        </main>
+
+        <aside class="workspace-pane" id="workspace-pane" aria-label="工作区">
+          <div class="pane-header workspace-header">
+            <div>
+              <span class="eyebrow">WORKSPACE</span>
+              <h2>工作区</h2>
+            </div>
+            <button
+              class="icon-button"
+              id="close-workspace"
+              type="button"
+              title="收起工作区"
+              aria-label="收起工作区"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m15 6-6 6 6 6" />
+              </svg>
+            </button>
+          </div>
+          <div class="workspace-tabs" role="tablist" aria-label="工作区视图">
+            <button class="is-active" type="button" data-workspace-tab="files">
+              文件
+            </button>
+            <button type="button" data-workspace-tab="artifacts">产物</button>
+            <button type="button" data-workspace-tab="capabilities">能力</button>
+          </div>
+
+          <div class="workspace-content">
+            <section class="workspace-tab-panel is-active" data-workspace-panel="files">
+              <div class="workspace-summary">
+                <div>
+                  <span>文档</span>
+                  <strong id="document-count" data-testid="document-count">—</strong>
+                </div>
+                <div>
+                  <span>证据片段</span>
+                  <strong id="chunk-count" data-testid="chunk-count">—</strong>
+                </div>
+                <div>
+                  <span>检索</span>
+                  <strong id="retrieval-mode" data-testid="retrieval-mode">—</strong>
+                </div>
+              </div>
+
+              <form id="upload-form" data-testid="upload-form">
+                <input
+                  id="file-input"
+                  data-testid="file-input"
+                  type="file"
+                  multiple
+                  accept=".md,.txt,.pdf,.docx,.pptx,.xlsx,.html,.csv,.json"
+                />
+                <button
+                  class="workspace-upload"
+                  id="upload-button"
+                  type="button"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 16V4m0 0L7 9m5-5 5 5M5 15v4h14v-4" />
+                  </svg>
+                  上传并建立索引
+                </button>
+              </form>
+              <div class="file-list" id="document-list" data-testid="document-list">
+                <p class="workspace-empty">尚未加载文档</p>
+              </div>
+              <article class="workspace-preview" id="file-preview" hidden>
+                <div class="preview-heading">
+                  <strong id="file-preview-title">文件预览</strong>
+                  <button type="button" data-close-preview>关闭</button>
+                </div>
+                <pre id="file-preview-content"></pre>
+              </article>
+            </section>
+
+            <section class="workspace-tab-panel" data-workspace-panel="artifacts">
+              <div class="artifact-list" id="artifact-list">
+                <p class="workspace-empty">回答完成后会生成可预览产物</p>
+              </div>
+              <article class="workspace-preview artifact-preview" id="artifact-preview" hidden>
+                <div class="preview-heading">
+                  <strong id="artifact-preview-title">回答产物</strong>
+                  <button type="button" data-close-preview>关闭</button>
+                </div>
+                <div id="artifact-preview-content"></div>
+              </article>
+            </section>
+
+            <section class="workspace-tab-panel" data-workspace-panel="capabilities">
+              <div class="runtime-card">
+                <div class="runtime-row">
+                  <span>回答引擎</span>
+                  <strong id="llm-mode">—</strong>
+                </div>
+                <div class="runtime-row">
+                  <span>检索方式</span>
+                  <strong id="retrieval-detail">—</strong>
+                </div>
+                <div class="runtime-row">
+                  <span>Pipeline</span>
+                  <strong id="pipeline-stats">—</strong>
+                </div>
+              </div>
+              <details class="capability-card" id="llama-capabilities" data-testid="llama-capabilities" open>
+                <summary>
+                  <span>LlamaIndex 原生能力</span>
+                  <span class="count-badge" id="feature-count">—</span>
+                </summary>
+                <ul class="feature-list" id="feature-list">
+                  <li>正在检测组件</li>
+                </ul>
+              </details>
+            </section>
+          </div>
+        </aside>
+      </div>
+      <div class="mobile-backdrop" id="mobile-backdrop"></div>
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="assertive"></div>
+    <script type="module" src="/static/harness.js"></script>
+  </body>
+</html>
